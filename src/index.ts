@@ -1,6 +1,6 @@
 const unregisters = new WeakMap<HTMLElement, () => void>();
 
-export async function onAnimationsFinish(
+export async function onAnimationsEnd(
   element: HTMLElement,
   callback: (_: HTMLElement) => void,
 ): Promise<void> {
@@ -12,9 +12,8 @@ export async function onAnimationsFinish(
     unregisters.delete(element);
   });
 
-  const animations = element.getAnimations();
   await Promise.allSettled([
-    ...animations.map((v) => v.finished),
+    ...element.getAnimations().map((v) => v.finished),
     new Promise((v) =>
       setTimeout(
         v,
