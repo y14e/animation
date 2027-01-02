@@ -29,21 +29,43 @@ export async function onAnimationsEnd(
   }
 
   signal?.addEventListener('abort', runCallback, { once: true });
-  await Promise.race([
-    Promise.allSettled([
-      ...element.getAnimations().map((v) => v.finished),
-      new Promise<void>((resolve) =>
-        setTimeout(
-          resolve,
-          ...getComputedStyle(element)
-            .transitionDuration.split(',')
-            .map((v) => parseFloat(v.trim()) * 1000 || 0),
-        ),
-      ),
-    ]),
-    new Promise<void>((resolve) =>
-      signal?.addEventListener('abort', () => resolve(), { once: true }),
-    ),
-  ]);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+
+  try {
+    await Promise.race([
+      Promise.allSettled([
+        ...element.getAnimations().map((v) => v.finished),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(
+            resolve,
+            Math.max(
+              ...getComputedStyle(element)
+                .transitionDuration.split(',')
+                .map((v) => parseFloat(v.trim()) * 1000 || 0),
+              0,
+            ),
+          );
+        }),
+      ]),
+      new Promise<void>((resolve) => {
+        if (signal?.aborted) {
+          resolve();
+          return;
+        }
+
+        onAbort = () => resolve();
+        signal?.addEventListener('abort', onAbort, { once: true });
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+
+    onAbort && signal?.removeEventListener('abort', onAbort);
+  }
+
   runCallback();
 }
